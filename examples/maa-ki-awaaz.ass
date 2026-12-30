@@ -1,0 +1,24 @@
+[Script Info]
+Title: Maa Ki Awaaz — Part 1
+ScriptType: v4.00+
+PlayResX: 720
+PlayResY: 1280
+WrapStyle: 0
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Maa,Arial,44,&H00FFFFFF,&H000000FF,&H80000000,&H00000000,-1,0,0,0,100,100,0,0,1,3,1,2,40,40,90,1
+Style: Aarav,Arial,44,&H00F5D90A,&H000000FF,&H80000000,&H00000000,-1,0,0,0,100,100,0,0,1,3,1,2,40,40,90,1
+Style: Darwaze_Wali_Awaaz,Arial,44,&H00A8E6CF,&H000000FF,&H80000000,&H00000000,-1,0,0,0,100,100,0,0,1,3,1,2,40,40,90,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:04.09,Maa,,0,0,0,,Aarav... darwaza mat kholna. Chahe koi bhi awaaz de.
+Dialogue: 0,0:00:04.89,0:00:13.98,Aarav,,0,0,0,,Raat ke teen bajkar teen minute par maa ka call aaya. Maa gaon gayi thi, main ghar par akela tha.
+Dialogue: 0,0:00:14.58,0:00:21.40,Aarav,,0,0,0,,Maa ne kaha, main subah tak nahi aaungi. Aur jo bhi ho, darwaza mat kholna.
+Dialogue: 0,0:00:22.00,0:00:25.18,Darwaze_Wali_Awaaz,,0,0,0,,Aarav... darwaza khol. Main aa gayi hoon.
+Dialogue: 0,0:00:26.08,0:00:32.90,Aarav,,0,0,0,,Bahar se maa ki awaaz aayi. Lekin phone par maa abhi bhi line par thi.
+Dialogue: 0,0:00:33.50,0:00:39.86,Maa,,0,0,0,,Woh main nahi hoon, Aarav. Usse baat mat kar. Woh teri awaaz seekh legi.
+Dialogue: 0,0:00:40.46,0:00:43.65,Darwaze_Wali_Awaaz,,0,0,0,,Aarav... darwaza khol. Main aa gaya hoon.
+Dialogue: 0,0:00:44.65,0:00:49.65,Aarav,,0,0,0,,Tabhi mere peeche, mere hi kamre ke darwaze par knock hua.
+Dialogue: 0,0:00:50.25,0:00:56.16,Darwaze_Wali_Awaaz,,0,0,0,,Tu bahar wale se darr raha tha... main toh kab se andar hoon.
