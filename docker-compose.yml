@@ -1,0 +1,8 @@
+services:
+  reelforge:
+    build: .
+    image: reelforge:latest
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    # API at http://localhost:8000/health, web demo at http://localhost:8000/
