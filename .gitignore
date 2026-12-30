@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+*.mp4
+*.mp3
+*.wav
+.DS_Store
+
+# Local-only application draft — never publish
+claude-oss-application.md
+# Hardhat / Node (contracts tooling)
+node_modules/
+artifacts/
+cache/
+.env
+# Generated provenance manifests / renders
+manifest.json
