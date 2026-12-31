@@ -40,15 +40,19 @@ class Settings:
     web_dir: Path | None = None
 
     def __post_init__(self) -> None:
-        if not self.host.strip():
+        if not isinstance(self.host, str) or not self.host.strip():
             raise ValueError("host must not be empty")
-        if not (0 <= self.port <= 65535):
+        if not isinstance(self.port, int) or isinstance(self.port, bool) \
+                or not (0 <= self.port <= 65535):
             raise ValueError(f"port must be 0-65535, got {self.port}")
-        if self.log_level.upper() not in LOG_LEVELS:
+        if not isinstance(self.log_level, str) \
+                or self.log_level.upper() not in LOG_LEVELS:
             raise ValueError(
                 f"log level must be one of {', '.join(LOG_LEVELS)}, "
                 f"got {self.log_level!r}")
-        if self.max_body_bytes <= 0:
+        if not isinstance(self.max_body_bytes, int) \
+                or isinstance(self.max_body_bytes, bool) \
+                or self.max_body_bytes <= 0:
             raise ValueError("max_body_bytes must be positive")
 
 

@@ -17,8 +17,10 @@ Endpoints (JSON in, JSON out):
 POST bodies are either the script object itself or ``{"script": {...}}``
 (plus endpoint options such as ``"format"``). Errors are JSON
 ``{"error": message, "code": machine_code, "problems": [...]?}`` with
-400 (malformed), 404 (unknown route), 405 (wrong method), 413 (body too
-large) or 422 (script content invalid). Run it with
+400 (malformed/empty body), 404 (unknown route), 405 (wrong method,
+with an ``Allow`` header), 413 (body too large), 415 (non-JSON
+Content-Type) or 422 (script content invalid; ``POST /parse`` itself
+returns 200 with ``valid``/``problems`` so creators can inspect them). Run it with
 ``reelforge serve --port 8000`` or ``python -m reelforge.api``; host,
 port, log level and the body-size cap come from ``reelforge.config``
 (environment variables documented there). The web demo in ``web/`` is
@@ -73,6 +75,8 @@ def handle_request(method: str, path: str, body: bytes = b"",
                    ) -> tuple[int, dict]:
     """Pure request router (unit-testable without sockets)."""
     method = (method or "").upper()
+    if method == "HEAD":  # HEAD mirrors GET, body suppressed by handler
+        method = "GET"
     path = path.split("?", 1)[0].rstrip("/") or "/"
     is_template_detail = path.startswith("/templates/") \
         and path.count("/") == 2
@@ -120,8 +124,11 @@ def handle_request(method: str, path: str, body: bytes = b"",
     if len(body) > max_body_bytes:
         return _error(413, "body_too_large",
                       f"request body over {max_body_bytes} bytes")
+    if not body.strip():
+        return _error(400, "invalid_json", "request body is empty; "
+                      "send a JSON object")
     try:
-        payload = json.loads(body.decode("utf-8") or "{}")
+        payload = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         return _error(400, "invalid_json", f"invalid JSON body: {exc}")
     if not isinstance(payload, dict):
@@ -184,13 +191,16 @@ def handle_request(method: str, path: str, body: bytes = b"",
 
 class ReelForgeHandler(BaseHTTPRequestHandler):
     server_version = f"ReelForge/{__version__}"
+    sys_version = ""  # do not advertise the Python version
+    timeout = 30
     max_body_bytes = DEFAULT_MAX_BODY_BYTES
     web_dir = WEB_DIR
 
     def log_message(self, format, *args):  # route through logging
         logger.debug("%s - %s", self.address_string(), format % args)
 
-    def _send(self, status: int, data: bytes, content_type: str) -> None:
+    def _send(self, status: int, data: bytes, content_type: str,
+              extra_headers: dict | None = None) -> None:
         try:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
@@ -201,6 +211,10 @@ class ReelForgeHandler(BaseHTTPRequestHandler):
                              "GET, POST, OPTIONS")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            for name, value in (extra_headers or {}).items():
+                self.send_header(name, value)
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(data)
@@ -209,10 +223,19 @@ class ReelForgeHandler(BaseHTTPRequestHandler):
 
     def _json(self, status: int, payload: dict) -> None:
         logger.info("%s %s -> %s", self.command, self.path, status)
+        extra = {}
+        if status == 405 and payload.get("allow"):
+            extra["Allow"] = payload["allow"]
         self._send(status, json.dumps(payload, ensure_ascii=False).encode(),
-                   "application/json; charset=utf-8")
+                   "application/json; charset=utf-8", extra)
 
     def do_OPTIONS(self):  # CORS preflight for the web demo
+        path = self.path.split("?", 1)[0].rstrip("/") or "/"
+        known = path in _STATIC or path in _GET_ROUTES \
+            or path in _POST_ROUTES or path.startswith("/templates/")
+        if not known:
+            return self._json(*_error(404, "not_found",
+                                      f"no route for OPTIONS {path}"))
         self._send(204, b"", "text/plain")
 
     def do_GET(self):
@@ -221,11 +244,27 @@ class ReelForgeHandler(BaseHTTPRequestHandler):
             filename, ctype = _STATIC[path]
             file = Path(self.web_dir) / filename
             if file.is_file():
-                return self._send(200, file.read_bytes(), ctype)
+                csp = ("default-src 'self'; script-src 'self'; "
+                       "style-src 'self'; img-src 'self' data:; "
+                       "connect-src 'self' http: https:; "
+                       "base-uri 'none'; frame-ancestors 'none'")
+                return self._send(200, file.read_bytes(), ctype,
+                                  {"Content-Security-Policy": csp})
         status, payload = handle_request("GET", self.path)
         self._json(status, payload)
 
     def do_POST(self):
+        if self.headers.get("Transfer-Encoding"):
+            return self._json(*_error(
+                400, "unsupported_transfer_encoding",
+                "chunked request bodies are not supported; "
+                "send Content-Length"))
+        content_type = (self.headers.get("Content-Type") or "") \
+            .split(";", 1)[0].strip().lower()
+        if content_type != "application/json":
+            return self._json(*_error(
+                415, "unsupported_media_type",
+                "Content-Type must be application/json"))
         raw_length = self.headers.get("Content-Length")
         try:
             length = int(raw_length) if raw_length is not None else 0
@@ -248,7 +287,10 @@ class ReelForgeHandler(BaseHTTPRequestHandler):
         status, payload = handle_request(self.command, self.path)
         self._json(status, payload)
 
-    do_PUT = do_DELETE = do_PATCH = do_HEAD = _method_not_allowed
+    do_PUT = do_DELETE = do_PATCH = _method_not_allowed
+
+    def do_HEAD(self):
+        self.do_GET()  # _send suppresses the body for HEAD
 
 
 def make_server(host: str = "127.0.0.1", port: int = 8000,
@@ -258,7 +300,9 @@ def make_server(host: str = "127.0.0.1", port: int = 8000,
         "max_body_bytes": max_body_bytes,
         "web_dir": web_dir or WEB_DIR,
     })
-    return ThreadingHTTPServer((host, port), handler)
+    server = ThreadingHTTPServer((host, port), handler)
+    server.daemon_threads = True
+    return server
 
 
 def serve(host: str | None = None, port: int | None = None) -> None:

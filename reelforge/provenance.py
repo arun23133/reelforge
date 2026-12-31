@@ -90,9 +90,15 @@ def create_manifest(
     """Build a provenance manifest dict (JSON-serialisable)."""
     if not isinstance(creator, str) or not creator.strip():
         raise ValueError("creator is required")
-    if wallet and not _WALLET_RE.match(wallet.strip()):
+    if not isinstance(wallet, str):
+        raise ValueError("wallet must be a string")
+    wallet = wallet.strip()
+    if wallet and not _WALLET_RE.match(wallet):
         raise ValueError("wallet must be a 0x-prefixed 40-hex-character "
                          "address (or empty)")
+    for name, value in (("title", title), ("metadata_uri", metadata_uri)):
+        if not isinstance(value, str):
+            raise ValueError(f"{name} must be a string")
     if script_data is not None and not isinstance(script_data, dict):
         raise ValueError("script_data must be an object")
     manifest: dict[str, Any] = {
@@ -124,8 +130,9 @@ def verify_manifest(manifest: dict, *, signing_key: bytes | None = None,
     """Verify a manifest: content hash, optional HMAC, files, script.
 
     Returns ``{"valid": bool, "checks": {...}, "problems": [...]}``.
-    File paths in the manifest are resolved relative to ``base_dir``
-    (falling back to the path as stored).
+    Relative file paths in the manifest are resolved inside
+    ``base_dir`` and may not escape it (``../`` traversal is reported,
+    not followed); explicit absolute paths are honoured as stored.
     """
     problems: list[str] = []
     checks: dict[str, Any] = {}
@@ -144,7 +151,9 @@ def verify_manifest(manifest: dict, *, signing_key: bytes | None = None,
         problems.append("content_hash does not match manifest body (tampered?)")
 
     if signing_key is not None:
-        signature = manifest.get("signature") or ""
+        signature = manifest.get("signature")
+        if not isinstance(signature, str):
+            signature = ""
         checks["signature"] = hmac.compare_digest(
             signature, _sign(_manifest_body(manifest), signing_key))
         if not checks["signature"]:
@@ -165,16 +174,43 @@ def verify_manifest(manifest: dict, *, signing_key: bytes | None = None,
         if not isinstance(entry, dict):
             problems.append(f"manifest file entry is not an object: {entry!r}")
             continue
-        stored = Path(str(entry.get("path", "")))
-        candidate = Path(base_dir) / stored
-        path = candidate if candidate.exists() else stored
-        if not path.exists():
+        raw_path = entry.get("path", "")
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            problems.append("manifest file entry has no usable path")
+            file_checks.append({"path": str(raw_path), "ok": False,
+                                "error": "missing path"})
+            continue
+        stored = Path(raw_path)
+        if stored.is_absolute():
+            # Explicit absolute paths are honoured (local CLI tool);
+            # relative paths are confined to base_dir below.
+            path = stored
+        else:
+            base = Path(base_dir).resolve()
+            path = (base / stored).resolve()
+            if not path.is_relative_to(base):
+                file_checks.append({"path": str(stored), "ok": False,
+                                    "error": "path escapes base_dir"})
+                problems.append(
+                    f"file path escapes base_dir (use --base-dir): {stored}")
+                continue
+        if not path.is_file():
             file_checks.append({"path": str(stored), "ok": False,
                                 "error": "file not found"})
             problems.append(f"file not found: {stored}")
             continue
-        actual = fingerprint_file(path)
+        try:
+            actual = fingerprint_file(path)
+        except OSError as exc:
+            file_checks.append({"path": str(stored), "ok": False,
+                                "error": str(exc)})
+            problems.append(f"cannot read file: {stored}")
+            continue
         ok = actual["sha256"] == entry.get("sha256")
+        if ok and "size_bytes" in entry \
+                and entry["size_bytes"] != actual["size_bytes"]:
+            ok = False
+            problems.append(f"size mismatch: {stored}")
         file_checks.append({"path": str(stored), "ok": ok,
                             "sha256": actual["sha256"]})
         if not ok:

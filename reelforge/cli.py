@@ -134,7 +134,14 @@ def cmd_render(args: argparse.Namespace) -> int:
 
 
 def cmd_score(args: argparse.Namespace) -> int:
-    if args.hook:
+    if args.hook is not None and args.script:
+        print("error: give either a script path or --hook, not both",
+              file=sys.stderr)
+        return 2
+    if args.hook is not None:
+        if not args.hook.strip():
+            print("error: --hook must not be empty", file=sys.stderr)
+            return 2
         result = {"hook": score_hook(args.hook)}
     elif args.script:
         script = load_script(args.script)
@@ -171,7 +178,8 @@ def cmd_captions(args: argparse.Namespace) -> int:
         return code
     result = generate_caption(script, args.genre or "")
     if args.json:
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        _write(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+               args.output)
     else:
         _write(result["caption"] + "\n", args.output)
     return 0
@@ -230,9 +238,12 @@ def cmd_provenance_create(args: argparse.Namespace) -> int:
                          f"(line {exc.lineno})") from None
     if not isinstance(script_data, dict):
         raise ValueError("script JSON must be an object")
+    title = script_data.get("title", "")
+    if not isinstance(title, str):
+        raise ValueError("script title must be a string")
     files = [args.script, *(args.file or [])]
     manifest = create_manifest(
-        creator=args.creator, title=script_data.get("title", ""),
+        creator=args.creator, title=title,
         wallet=args.wallet or "", script_data=script_data, files=files,
         metadata_uri=args.metadata_uri or "", signing_key=_signing_key(args))
     _write(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", args.output)
@@ -253,7 +264,17 @@ def cmd_provenance_verify(args: argparse.Namespace) -> int:
                          f"(line {exc.lineno})") from None
     script_data = None
     if args.script:
-        script_data = json.loads(Path(args.script).read_text(encoding="utf-8"))
+        try:
+            script_data = json.loads(
+                Path(args.script).read_text(encoding="utf-8-sig"))
+        except FileNotFoundError:
+            raise FileNotFoundError(
+                f"script file not found: {args.script}") from None
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{args.script} is not valid JSON: {exc.msg} "
+                             f"(line {exc.lineno})") from None
+        if not isinstance(script_data, dict):
+            raise ValueError("script JSON must be an object")
     result = verify_manifest(manifest, signing_key=_signing_key(args),
                              base_dir=args.base_dir, script_data=script_data)
     print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -351,7 +372,9 @@ def build_parser() -> argparse.ArgumentParser:
     pv = prov.add_parser("verify", help="verify a provenance manifest")
     pv.add_argument("manifest")
     pv.add_argument("--script", help="also check the script fingerprint")
-    pv.add_argument("--base-dir", default=".")
+    pv.add_argument("--base-dir", default=".",
+                    help="directory relative manifest paths resolve in "
+                         "(default: current directory)")
     pv.add_argument("--signing-key-env")
     pv.set_defaults(func=cmd_provenance_verify)
     return parser

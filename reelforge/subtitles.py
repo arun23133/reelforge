@@ -103,6 +103,26 @@ def _clean_speaker(speaker: str) -> str:
     return re.sub(r"\s+", " ", speaker.replace(":", " ")).strip() or "Speaker"
 
 
+def _clean_cue_text(text: str) -> str:
+    """Make line text safe inside one SRT/WebVTT cue.
+
+    A blank line ends a cue, so embedded blank lines (or a forged
+    ``-->`` timing block after one) would inject extra cues; collapse
+    them to a single line break and drop control characters.
+    """
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = "".join(ch for ch in text if ch == "\n" or ch == "\t"
+                   or ord(ch) >= 0x20)
+    text = re.sub(r"\n[ \t]*\n+", "\n", text)
+    return text.strip()
+
+
+def _vtt_escape(text: str) -> str:
+    """Escape WebVTT cue payload markup (``<v>``, ``<b>``, ``-->``...)."""
+    return (text.replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;"))
+
+
 def to_srt(script: Script) -> str:
     """Render the script as an SRT subtitle file."""
     estimate_timings(script)
@@ -110,7 +130,7 @@ def to_srt(script: Script) -> str:
     for i, line in enumerate(script.lines, 1):
         blocks.append(
             f"{i}\n{_srt_time(line.start or 0)} --> {_srt_time(line.end or 0)}\n"
-            f"{_clean_speaker(line.speaker)}: {line.text.strip()}\n"
+            f"{_clean_speaker(line.speaker)}: {_clean_cue_text(line.text)}\n"
         )
     return "\n".join(blocks)
 
@@ -122,7 +142,8 @@ def to_vtt(script: Script) -> str:
     for line in script.lines:
         blocks.append(
             f"{_vtt_time(line.start or 0)} --> {_vtt_time(line.end or 0)}\n"
-            f"<v {_clean_speaker(line.speaker)}>{line.text.strip()}\n"
+            f"<v {_vtt_escape(_clean_speaker(line.speaker))}>"
+            f"{_vtt_escape(_clean_cue_text(line.text))}\n"
         )
     return "\n".join(blocks)
 
@@ -150,9 +171,12 @@ def _style_names(speakers: list[str]) -> dict[str, str]:
 
 def _ass_escape(text: str) -> str:
     """Escape ASS override tags so script text renders literally."""
+    text = "".join(ch for ch in text
+                   if ch in "\r\n\t" or ord(ch) >= 0x20)
     return (text.replace("\\", "\\\\")
                 .replace("{", "\\{").replace("}", "\\}")
-                .replace("\r\n", "\\N").replace("\n", "\\N"))
+                .replace("\r\n", "\\N").replace("\r", "\\N")
+                .replace("\n", "\\N").replace("\t", " "))
 
 
 def to_ass(script: Script, width: int = 720, height: int = 1280) -> str:

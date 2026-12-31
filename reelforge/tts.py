@@ -78,7 +78,10 @@ class StubTTSProvider(TTSProvider):
             raise ValueError("text is empty")
         if len(request.text) > 5000:
             raise ValueError("text is over 5000 characters; split the line")
-        if not math.isfinite(request.speed) or not (0.25 <= request.speed <= 4.0):
+        if isinstance(request.speed, bool) \
+                or not isinstance(request.speed, (int, float)) \
+                or not math.isfinite(request.speed) \
+                or not (0.25 <= request.speed <= 4.0):
             raise ValueError("speed must be between 0.25 and 4.0")
         words = len(request.text.split())
         duration = max(0.4, words / (DEFAULT_WORDS_PER_SECOND * request.speed))
@@ -135,6 +138,8 @@ def synthesize_script(script: Script, provider: TTSProvider,
     """Synthesise every line, mapping speakers to provider voice ids."""
     if not script.lines:
         raise ValueError("script has no lines to synthesise")
+    if voice_map is not None and not isinstance(voice_map, dict):
+        raise ValueError("voice_map must be an object/dict")
     voice_map = voice_map or {}
     results = []
     for i, line in enumerate(script.lines, 1):
@@ -156,7 +161,12 @@ def merge_wav(results: list[SynthesisResult]) -> bytes:
     for result in results:
         if result.format != "wav":
             raise ValueError(f"can only merge WAV, got {result.format!r}")
-        with wave.open(io.BytesIO(result.audio), "rb") as wav:
+        try:
+            wav_file = wave.open(io.BytesIO(result.audio), "rb")
+        except (wave.Error, EOFError) as exc:
+            raise ValueError(f"provider returned invalid WAV audio: {exc}") \
+                from None
+        with wav_file as wav:
             current = (wav.getnchannels(), wav.getsampwidth(),
                        wav.getframerate())
             if params is None:

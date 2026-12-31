@@ -1,6 +1,6 @@
 """ReelForge — Hindi/Indic story reels + on-chain provenance & royalties."""
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 from .captions import generate_caption
 from .config import Settings, load_settings

@@ -46,7 +46,11 @@ def generate_caption(script: Script, genre: str = "") -> dict:
     """Return ``{caption, hashtags, question}`` for a validated script."""
     if not script.lines:
         raise ValueError("script has no lines")
-    genre = (genre or "").strip().lower()
+    if genre is None:
+        genre = ""
+    if not isinstance(genre, str):
+        raise ValueError("genre must be a string")
+    genre = genre.strip().lower()
     if genre and genre not in TEMPLATES:
         choices = ", ".join(sorted(TEMPLATES))
         raise ValueError(f"unknown genre {genre!r}; choose from: {choices}")
@@ -58,7 +62,7 @@ def generate_caption(script: Script, genre: str = "") -> dict:
     title_tag = _slug_hashtag(script.title)
     for tag in ([title_tag] if title_tag else []) \
             + GENRE_HASHTAGS.get(genre, []) \
-            + LANGUAGE_HASHTAGS.get(script.language.lower(), []) \
+            + LANGUAGE_HASHTAGS.get((script.language or "").lower(), []) \
             + BASE_HASHTAGS:
         if tag not in hashtags:
             hashtags.append(tag)

@@ -60,8 +60,11 @@ TEMPLATES: dict[str, dict] = {
 
 def get_template(name: str) -> dict:
     """Return a template by name, raising KeyError with choices."""
+    if not isinstance(name, str):
+        raise KeyError(f"unknown template {name!r}; choose from: "
+                       + ", ".join(sorted(TEMPLATES)))
     try:
-        return TEMPLATES[name.lower()]
+        return TEMPLATES[name.strip().lower()]
     except KeyError:
         choices = ", ".join(sorted(TEMPLATES))
         raise KeyError(f"unknown template {name!r}; choose from: {choices}") from None
