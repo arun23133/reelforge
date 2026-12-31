@@ -6,6 +6,30 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-31
+
+### Fixed / hardened (QA audit)
+- Subtitle injection: WebVTT markup escaping, SRT/WebVTT cue-injection
+  via embedded blank lines, ASS control-character handling.
+- FFmpeg render: correct two-level filter-path escaping (verified by
+  rendering with space/colon/quote/`=` subtitle filenames); paths
+  starting with `-` or containing control characters are rejected.
+- Provenance verify: relative manifest paths are confined to
+  `--base-dir` (no `../` traversal), malformed entries/signatures no
+  longer crash, wallet is stored stripped, size mismatches reported.
+- API: empty body is `400` (not an empty script), `HEAD` mirrors
+  `GET`, `405` carries an `Allow` header, non-JSON `Content-Type` is
+  `415`, chunked bodies are rejected, security headers + CSP on the
+  web demo, Python version no longer advertised in `Server`.
+- Deploy script refuses non-testnet networks and validates
+  payees/shares before deploying; Docker Compose binds localhost only.
+- Type-validation gaps closed (config, captions genre, templates,
+  TTS merge/speed); CLI `score --hook` + script conflict is an error,
+  `captions --json -o` honours the output file.
+- Test suite expanded 43 → 61 (`tests/test_qa_audit.py`).
+- Contracts compile-verified with solc 0.8.20 in QA (still unaudited,
+  testnet only).
+
 ## [0.3.0] - 2026-12-31
 
 ### Added

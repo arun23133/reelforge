@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reelforge"
-version = "0.3.0"
+version = "0.3.1"
 description = "Open-source toolkit to turn Hindi/Indic story scripts into vertical reels — parsing, synced subtitles, shot lists, viral scoring, REST API, FFmpeg rendering, and on-chain content provenance & creator royalties."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -92,6 +92,8 @@ python -m reelforge.cli provenance create examples/maa-ki-awaaz.json \
     --creator "Your Name" -o manifest.json
 python -m reelforge.cli provenance verify manifest.json \
     --script examples/maa-ki-awaaz.json
+# Relative manifest paths resolve inside --base-dir (default: cwd) and
+# may not escape it; use --base-dir if you verify from elsewhere.
 
 # 7. Get the FFmpeg render command for your scenes + voice-over
 python -m reelforge.cli render --video scenes.mp4 --voice voice.mp3 \
@@ -184,9 +186,11 @@ reelforge serve --port 8000        # or: python -m reelforge.api
 | `POST /captions` | `{"script": {…}, "genre": "horror"}` | caption, hashtags, question |
 | `POST /render-command` | `{"video": …, "voice": …, "subtitles": …}` | FFmpeg argv + shell string |
 
-Errors are JSON `{"error": …, "code": …}`: malformed JSON/body `400`,
-unknown route `404`, wrong method `405`, body over the cap `413`,
-invalid script content `422` with a `problems` list.
+Errors are JSON `{"error": …, "code": …}`: malformed/empty JSON body
+`400`, unknown route `404`, wrong method `405` (with an `Allow`
+header), body over the cap `413`, non-JSON `Content-Type` `415`,
+invalid script content `422` with a `problems` list. `POST /parse`
+itself returns `200` with `valid`/`problems` so you can inspect them.
 
 ### Configuration
 
@@ -205,6 +209,7 @@ to the internet as-is.
 ```bash
 docker compose up --build
 # → http://localhost:8000/ (demo) and http://localhost:8000/health
+# Compose binds 127.0.0.1 only — the API has no auth (see SECURITY.md).
 ```
 
 ## On-chain provenance & royalties
@@ -265,7 +270,7 @@ welcome too. See [CONTRIBUTING.md](CONTRIBUTING.md),
 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ```bash
-python -m pytest tests/ -q   # 43 tests, no dependencies beyond pytest
+python -m pytest tests/ -q   # 61 tests, no dependencies beyond pytest
 ruff check reelforge tests    # lint (config in pyproject.toml)
 ```
 
